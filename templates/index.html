@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tower Stacker</title>
+<style>
+:root{--accent:#7c5cff}*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;font-family:-apple-system,Helvetica,Arial,sans-serif;color:#eef0f8;background:#070912;display:flex;flex-direction:column;align-items:center;padding:24px 12px}
+h1{font-size:2.1rem}h1 span{color:var(--accent);transition:color .8s}
+.bar{width:100%;max-width:520px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:10px 14px;margin:14px 0;font-size:.85rem}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent)}
+.k{color:#9aa1c4}.v{font-family:ui-monospace,Menlo,monospace;font-weight:700}
+.hist{display:flex;gap:3px;margin-left:auto}.chip{width:10px;height:10px;border-radius:2px}
+canvas{width:100%;max-width:520px;border-radius:18px;border:1px solid rgba(255,255,255,.12);touch-action:none;cursor:pointer}
+p{color:#9aa1c4;margin-top:10px;font-size:.9rem}
+</style></head><body>
+<h1>Tower <span>Stacker</span> 🏗️</h1>
+<div class="bar"><div class="dot"></div>
+<div><span class="k">Task</span> <span class="v" id="task">…</span></div>
+<div><span class="k">AZ</span> <span class="v" id="az">…</span></div>
+<div><span class="k">Ver</span> <span class="v" id="ver">…</span></div>
+<div><span class="k">Difficulty</span> <span class="v" id="dif">…</span></div>
+<div class="hist" id="hist"></div></div>
+<canvas id="c" width="520" height="720"></canvas>
+<p><b>Tap / Click / Space</b> to drop the block. Overhang gets sliced off. Perfect drops = bonus!</p>
+<script>
+const hue=t=>{let h=0;for(const c of t)h=(h*31+c.charCodeAt(0))>>>0;return h%360};
+let difficulty=1,baseHue=260;const hist=[];
+async function info(){try{const d=await(await fetch("/api/info",{cache:"no-store"})).json();
+baseHue=hue(d.task_id);const col=`hsl(${baseHue},90%,62%)`;document.documentElement.style.setProperty("--accent",col);
+task.textContent=d.task_id;az.textContent=d.az;ver.textContent=d.version;dif.textContent=d.difficulty.toFixed(1)+"x";difficulty=d.difficulty;hist.push(col)}
+catch(e){hist.push("#f55")}if(hist.length>14)hist.shift();
+document.getElementById("hist").innerHTML=hist.map(c=>`<div class="chip" style="background:${c}"></div>`).join("")}
+info();setInterval(info,3000);
+
+const cv=document.getElementById("c"),g=cv.getContext("2d"),W=cv.width,H=cv.height,BH=34;
+let blocks,cur,camY,camT,state="ready",score,best=0,combo,pieces,flash;
+try{best=+localStorage.getItem("stack-best")||0}catch(e){}
+function reset(){blocks=[{x:110,w:300,y:H-80}];score=0;combo=0;pieces=[];flash=0;camY=camT=0;spawn()}
+function spawn(){const top=blocks[blocks.length-1],lvl=blocks.length;
+const sp=(170+lvl*9)*difficulty;cur={x:lvl%2?-top.w*.6:W-top.w*.4,w:top.w,y:top.y-BH,v:lvl%2?sp:-sp}}
+function drop(){
+ if(state!=="play"){reset();state="play";return}
+ const top=blocks[blocks.length-1];let l=Math.max(cur.x,top.x),r=Math.min(cur.x+cur.w,top.x+top.w);
+ if(r-l<=0){pieces.push({...cur,vy:0});state="over";if(score>best){best=score;try{localStorage.setItem("stack-best",best)}catch(e){}}return}
+ if(Math.abs(cur.x-top.x)<5){l=top.x;r=top.x+top.w;combo++;flash=1;score+=1+combo;
+   if(combo>=3){const grow=Math.min(12,W-40-(r-l));l-=grow/2;r+=grow/2}} // perfect streak widens
+ else{combo=0;score++;
+   const cut=cur.x<l?{x:cur.x,w:l-cur.x}:{x:r,w:cur.x+cur.w-r};pieces.push({x:cut.x,w:cut.w,y:cur.y,vy:0})}
+ blocks.push({x:l,w:r-l,y:cur.y});if(blocks.length>8)camT=(blocks.length-8)*BH;spawn()}
+addEventListener("keydown",e=>{if(e.code==="Space"){e.preventDefault();if(!e.repeat)drop()}});
+cv.addEventListener("pointerdown",e=>{e.preventDefault();drop()});
+const col=i=>`hsl(${(baseHue+i*9)%360},75%,${55+(i%2)*6}%)`;
+function rect(b,i){g.fillStyle=col(i);g.fillRect(b.x,b.y+camY,b.w,BH-2);g.fillStyle="rgba(255,255,255,.18)";g.fillRect(b.x,b.y+camY,b.w,5)}
+let last=performance.now();reset();
+function loop(t){const dt=Math.min(.033,(t-last)/1000);last=t;
+ if(state==="play"){cur.x+=cur.v*dt;const L=-cur.w*.6,R=W-cur.w*.4;
+   if(cur.x>R){cur.x=R;cur.v=-Math.abs(cur.v)}if(cur.x<L){cur.x=L;cur.v=Math.abs(cur.v)}}
+ camY+=(camT-camY)*.08;pieces.forEach(p=>{p.vy+=1400*dt;p.y+=p.vy*dt});pieces=pieces.filter(p=>p.y+camY<H+60);flash=Math.max(0,flash-dt*2);
+ const sky=g.createLinearGradient(0,0,0,H);sky.addColorStop(0,`hsl(${baseHue},55%,${22+flash*15}%)`);sky.addColorStop(1,`hsl(${(baseHue+40)%360},45%,8%)`);
+ g.fillStyle=sky;g.fillRect(0,0,W,H);
+ blocks.forEach(rect);if(state==="play")rect(cur,blocks.length);
+ pieces.forEach(p=>{g.fillStyle="rgba(255,255,255,.35)";g.fillRect(p.x,p.y+camY,p.w,BH-2)});
+ g.fillStyle="#fff";g.font="700 42px Helvetica";g.textAlign="center";g.fillText(score,W/2,70);
+ g.font="600 15px Helvetica";g.fillStyle="rgba(255,255,255,.7)";g.fillText(`Best ${best}${combo>1?"   ·   Perfect x"+combo:""}`,W/2,98);
+ if(state!=="play"){g.fillStyle="rgba(5,7,18,.55)";g.fillRect(0,0,W,H);g.fillStyle="#fff";g.font="700 38px Helvetica";
+   g.fillText(state==="ready"?"Tower Stacker":"Tower fell!",W/2,H/2-20);g.font="600 18px Helvetica";
+   g.fillText(state==="ready"?"Tap to start":`Height ${blocks.length-1}  ·  Score ${score}  ·  Tap to retry`,W/2,H/2+18)}
+ g.textAlign="left";requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+</script></body></html>
