@@ -17,4 +17,4 @@ jobs:
       - name: 2. Lint
         run: ruff check .
       - name: 3. Test
-        run: pytest -q
+        run: python -m pytest -q
