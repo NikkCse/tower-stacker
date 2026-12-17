@@ -19,4 +19,4 @@ USER appuser
 EXPOSE 8080
 
 # 7. Start Gunicorn: 1 worker process with 4 threads, so the request counter stays in one place
-CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "1", "--threads", "4", "app:app"]
+CMD ["gunicorn", "--bind", "0.0.0.0:9090", "--workers", "1", "--threads", "4", "app:app"]
